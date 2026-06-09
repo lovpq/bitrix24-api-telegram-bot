@@ -1,0 +1,32 @@
+# Секреты — НИКОГДА не коммитим
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Виртуальные окружения
+.venv/
+venv/
+env/
+
+# Клон документации Bitrix24 (скачивается скриптом build_index)
+b24-rest-docs/
+# Объединённые документы базы знаний (генерируются build_index)
+kb_combined/
+
+# Данные PostgreSQL (docker volume, если смонтирован локально)
+pgdata/
+
+# IDE / ОС
+.idea/
+.vscode/
+.DS_Store
+
+# Логи
+*.log
