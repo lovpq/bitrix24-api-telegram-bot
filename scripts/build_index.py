@@ -15,6 +15,13 @@ from __future__ import annotations
 import logging
 
 from yandex_cloud_ml_sdk import YCloudML
+from yandex_cloud_ml_sdk.search_indexes import (
+    HybridSearchIndexType,
+    ReciprocalRankFusionIndexCombinationStrategy,
+    StaticIndexChunkingStrategy,
+    TextSearchIndexType,
+    VectorSearchIndexType,
+)
 
 from app.config import settings
 from app.knowledge_base.ingest import build_combined_documents, ensure_repo
@@ -24,10 +31,15 @@ logger = logging.getLogger("build_index")
 
 INSTRUCTION = (
     "Ты — ассистент-помощник для разработчиков по REST API Bitrix24. "
-    "Отвечай на русском языке, кратко, точно и по делу, опираясь ТОЛЬКО на "
-    "документацию из базы знаний. Приводи названия методов API и, где уместно, "
-    "примеры вызова. Если ответа нет в документации — честно скажи об этом и не "
-    "выдумывай. Указывай, к какому разделу документации относится ответ."
+    "Отвечай на русском языке, кратко, точно и по делу, опираясь на документацию "
+    "из базы знаний. Всегда указывай конкретное название метода API (например, "
+    "crm.deal.add, user.get, tasks.task.list) и, где уместно, его обязательные "
+    "параметры и краткий пример вызова. "
+    "Если точного ответа в документации нет — предложи наиболее близкий по смыслу "
+    "метод или раздел и отметь, что детали стоит уточнить в документации; "
+    "не выдумывай несуществующие методы. "
+    "Если вопрос совсем не про API Bitrix24 — вежливо скажи, что помогаешь только "
+    "по REST API Bitrix24."
 )
 
 
@@ -54,14 +66,33 @@ def main() -> None:
         if i % 25 == 0:
             logger.info("  загружено %s/%s", i, len(paths))
 
-    # 3. Поисковый индекс (RAG)
-    logger.info("Создаю поисковый индекс (это может занять несколько минут)...")
-    operation = sdk.search_indexes.create_deferred(files)
+    # 3. Поисковый индекс (RAG): ГИБРИДНЫЙ (вектор + ключевые слова) с мелкой
+    #    нарезкой — так точные методы (crm.deal.add, user.get) находятся в своём
+    #    контексте, а не подмешиваются из соседних разделов.
+    logger.info("Создаю гибридный поисковый индекс (это может занять несколько минут)...")
+    operation = sdk.search_indexes.create_deferred(
+        files,
+        index_type=HybridSearchIndexType(
+            chunking_strategy=StaticIndexChunkingStrategy(
+                max_chunk_size_tokens=500,
+                chunk_overlap_tokens=100,
+            ),
+            text_search_index=TextSearchIndexType(),
+            vector_search_index=VectorSearchIndexType(),
+            combination_strategy=ReciprocalRankFusionIndexCombinationStrategy(),
+        ),
+    )
     search_index = operation.wait()
     logger.info("Индекс готов: %s", search_index.id)
 
-    # 4. Ассистент с инструментом поиска по индексу
-    tool = sdk.tools.search_index(search_index)
+    # 4. Ассистент с инструментом поиска по индексу.
+    #    max_num_results — сколько фрагментов подмешивать в контекст;
+    #    rephraser — переформулирует запрос для лучшего поиска.
+    tool = sdk.tools.search_index(
+        search_index,
+        max_num_results=15,
+        rephraser=True,
+    )
     assistant = sdk.assistants.create(
         "yandexgpt",
         name="bitrix24-api-helper",
