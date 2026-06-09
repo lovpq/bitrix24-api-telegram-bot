@@ -121,6 +121,10 @@ docker compose up -d
 [установщик с pgAdmin](https://www.postgresql.org/download/windows/), создайте
 БД и пользователя `bitrix_bot`, затем поправьте `DATABASE_URL` в `.env`.
 
+**Вариант В — macOS без Docker:** установите [Postgres.app](https://postgresapp.com/)
+или `brew install postgresql@16`, создайте базу:
+`createdb -U <user> bitrix_bot` и укажите свой `DATABASE_URL` в `.env`.
+
 Таблицы создаются автоматически при первом запуске бота.
 
 ### 3. Построение базы знаний (один раз)
